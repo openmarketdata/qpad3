@@ -63,9 +63,9 @@ export default (env = {}) => {
       outputModule: true
     },
     optimization: compact ? { minimizer: [(compiler) => {
-      // keep terser defaults but don't emit index.js.LICENSE.txt
-      const TerserPlugin = require('terser-webpack-plugin');
-      new TerserPlugin({ extractComments: false }).apply(compiler);
+      // keep webpack's default (terser) minifier but don't emit index.js.LICENSE.txt
+      const MinimizerPlugin = require('minimizer-webpack-plugin');
+      new MinimizerPlugin({ extractComments: false }).apply(compiler);
     }] } : undefined,
     plugins: [
       new HtmlWebPackPlugin({
