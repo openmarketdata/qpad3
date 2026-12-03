@@ -20,6 +20,9 @@
     },
     "author": "",
     "license": "MIT",
+    "engines": {
+        "node": ">=22.15.0"
+    },
     "dependencies": {
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.11.2",

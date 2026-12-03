@@ -16,7 +16,7 @@ Browser-based IDE for [kdb+/q](https://code.kx.com/q/). Connects directly to a r
 
 ## Prerequisites
 
-- **Node.js** ≥ 18
+- **Node.js** ≥ 22.15 (required by webpack-cli 7)
 - **kdb+/q** server running with WebSocket support (port accessible from browser)
 
 ## Build & Run
