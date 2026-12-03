@@ -40,7 +40,7 @@
         "@lezer/lr": "^1.4.13",
         "apache-arrow": "^21.2.0",
         "codemirror": "^6.0.2",
-        "webgl-plot": "^0.7.2",
+        "webgl-plot": "^1.1.2",
         "ws": "^8.23.1"
     }
 }
