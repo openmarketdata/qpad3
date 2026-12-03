@@ -22,7 +22,7 @@ const PALETTE = [
 const BACKGROUND = [0x1e / 255, 0x21 / 255, 0x27 / 255, 1];
 const MARGIN = 0.08;          // clip-space padding around the data
 const MARKER_PX = 5;          // scatter marker size, in device pixels
-const MAX_LINES = 1024;       // thin-line plotter capacity (series + zero axes)
+const MIN_LINE_CAPACITY = 64;  // initial thin-line plotter capacity (series + zero axes)
 
 /** Parse a `#rgb`/`#rrggbb` string into an `[r, g, b, a]` array (0..1, a=1). */
 function toColor(hex) {
@@ -122,6 +122,8 @@ export function createPlot(container) {
 
   let wglp = null;       // WebglPlot: owns the WebGL2 context and clears it
   let lines = null;      // thin-line plotter: series lines + zero axes
+  let lineCapacity = 0;
+  let transform = [[1, 1], [0, 0]];
   let polys = null;      // filled polygons: scatter markers + bars
   let last = null;   // last { chartType, data, config } so we can re-render on resize
 
@@ -141,7 +143,8 @@ export function createPlot(container) {
   function render(chartType, data, config) {
     if (!wglp) {
       wglp = new WebglPlot(canvas, { backgroundColor: BACKGROUND });
-      lines = wglp.newThinLinePlotter(MAX_LINES);
+      lineCapacity = MIN_LINE_CAPACITY;
+      lines = wglp.newThinLinePlotter(lineCapacity);
       polys = new WebglPolygonPlot(wglp.gl);
     }
     WebGLHelpers.handleCanvasResize(canvas, wglp.gl);
@@ -153,6 +156,12 @@ export function createPlot(container) {
     const lineConfigs = [];
     const polyConfigs = [];
     const draw = () => {
+      if (lineConfigs.length > lineCapacity) {
+        lines.cleanup();
+        lineCapacity = Math.max(lineCapacity * 2, lineConfigs.length);
+        lines = wglp.newThinLinePlotter(lineCapacity);
+        lines.setGlobalTransform(...transform);
+      }
       lines.initLines(lineConfigs);
       polys.initPolygons(polyConfigs);
       wglp.clear();
@@ -174,6 +183,7 @@ export function createPlot(container) {
     const scaleY = (2 * span) / (ymax - ymin);
     const scale = [scaleX, scaleY];
     const offset = [-span - scaleX * xmin, -span - scaleY * ymin];
+    transform = [scale, offset];
     lines.setGlobalTransform(scale, offset);
     polys.setGlobalTransform(scale, offset);
 
