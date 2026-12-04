@@ -11,32 +11,36 @@
     },
     "devDependencies": {
         "buffer": "^6.0.3",
-        "css-loader": "^7.1.2",
-        "html-webpack-plugin": "^5.6.3",
+        "css-loader": "^7.1.5",
+        "html-webpack-plugin": "^5.6.8",
+        "minimizer-webpack-plugin": "^5.14.1",
         "style-loader": "^4.0.0",
-        "webpack": "^5.99.9",
-        "webpack-cli": "^6.0.1"
+        "webpack": "^5.113.0",
+        "webpack-cli": "^7.3.1"
     },
     "author": "",
     "license": "MIT",
+    "engines": {
+        "node": ">=22.15.0"
+    },
     "dependencies": {
-        "@codemirror/autocomplete": "^6.20.0",
-        "@codemirror/commands": "^6.10.2",
-        "@codemirror/lang-javascript": "^6.2.4",
-        "@codemirror/language": "^6.12.2",
-        "@codemirror/search": "^6.6.0",
-        "@codemirror/state": "^6.5.4",
-        "@codemirror/view": "^6.39.15",
+        "@codemirror/autocomplete": "^6.20.4",
+        "@codemirror/commands": "^6.11.2",
+        "@codemirror/lang-javascript": "^6.2.5",
+        "@codemirror/language": "^6.13.1",
+        "@codemirror/search": "^6.7.3",
+        "@codemirror/state": "^6.7.6",
+        "@codemirror/view": "^6.44.2",
         "@finos/perspective": "^3.8.0",
         "@finos/perspective-viewer": "^3.8.0",
         "@finos/perspective-viewer-d3fc": "^3.8.0",
         "@finos/perspective-viewer-datagrid": "^3.8.0",
         "@finos/perspective-webpack-plugin": "^3.2.1",
-        "@lezer/highlight": "^1.2.3",
-        "@lezer/lr": "^1.4.8",
-        "apache-arrow": "^21.1.0",
+        "@lezer/highlight": "^1.2.5",
+        "@lezer/lr": "^1.4.13",
+        "apache-arrow": "^21.2.0",
         "codemirror": "^6.0.2",
-        "webgl-plot": "^0.7.1",
-        "ws": "^8.19.0"
+        "webgl-plot": "^1.1.2",
+        "ws": "^8.23.1"
     }
 }

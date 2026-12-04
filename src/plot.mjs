@@ -11,12 +11,7 @@
  * map data coordinates into clip space. A thin HTML overlay adds a title, axis
  * labels and min/max value markers since webgl-plot itself renders no axes.
  */
-import {
-  WebglPlot,
-  WebglLine,
-  WebglSquare,
-  ColorRGBA,
-} from 'webgl-plot';
+import { WebglPlot, WebglPolygonPlot, WebGLHelpers } from 'webgl-plot';
 
 // A palette used to auto-colour series that don't specify a colour.
 const PALETTE = [
@@ -27,15 +22,16 @@ const PALETTE = [
 const BACKGROUND = [0x1e / 255, 0x21 / 255, 0x27 / 255, 1];
 const MARGIN = 0.08;          // clip-space padding around the data
 const MARKER_PX = 5;          // scatter marker size, in device pixels
+const MIN_LINE_CAPACITY = 64;  // initial thin-line plotter capacity (series + zero axes)
 
-/** Parse a `#rgb`/`#rrggbb` string into a webgl-plot ColorRGBA (0..1, a=1). */
+/** Parse a `#rgb`/`#rrggbb` string into an `[r, g, b, a]` array (0..1, a=1). */
 function toColor(hex) {
   let h = (hex || '#61afef').replace('#', '');
   if (h.length === 3) h = h.split('').map((c) => c + c).join('');
   const r = parseInt(h.slice(0, 2), 16) / 255;
   const g = parseInt(h.slice(2, 4), 16) / 255;
   const b = parseInt(h.slice(4, 6), 16) / 255;
-  return new ColorRGBA(r, g, b, 1);
+  return [r, g, b, 1];
 }
 
 /**
@@ -124,7 +120,11 @@ export function createPlot(container) {
   overlay.className = 'plot-overlay';
   container.appendChild(overlay);
 
-  let wglp = null;
+  let wglp = null;       // WebglPlot: owns the WebGL2 context and clears it
+  let lines = null;      // thin-line plotter: series lines + zero axes
+  let lineCapacity = 0;
+  let transform = [[1, 1], [0, 0]];
+  let polys = null;      // filled polygons: scatter markers + bars
   let last = null;   // last { chartType, data, config } so we can re-render on resize
 
   function label(cls, text) {
@@ -141,17 +141,34 @@ export function createPlot(container) {
   }
 
   function render(chartType, data, config) {
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    canvas.width = w;
-    canvas.height = h;
-
-    wglp = new WebglPlot(canvas, { backgroundColor: BACKGROUND });
+    if (!wglp) {
+      wglp = new WebglPlot(canvas, { backgroundColor: BACKGROUND });
+      lineCapacity = MIN_LINE_CAPACITY;
+      lines = wglp.newThinLinePlotter(lineCapacity);
+      polys = new WebglPolygonPlot(wglp.gl);
+    }
+    WebGLHelpers.handleCanvasResize(canvas, wglp.gl);
+    const w = canvas.width;
+    const h = canvas.height;
 
     const seriesList = normalizeSeries(data);
     overlay.innerHTML = '';
-    if (!seriesList.length) { wglp.update(); return; }
+    const lineConfigs = [];
+    const polyConfigs = [];
+    const draw = () => {
+      if (lineConfigs.length > lineCapacity) {
+        lines.cleanup();
+        lineCapacity = Math.max(lineCapacity * 2, lineConfigs.length);
+        lines = wglp.newThinLinePlotter(lineCapacity);
+        lines.setGlobalTransform(...transform);
+      }
+      lines.initLines(lineConfigs);
+      polys.initPolygons(polyConfigs);
+      wglp.clear();
+      lines.draw();
+      polys.draw();
+    };
+    if (!seriesList.length) { draw(); return; }
 
     const types = seriesList.map((s) => (s.type || chartType || 'line').toLowerCase());
     const hasBars = types.some((t) => t === 'bar' || t === 'column');
@@ -162,27 +179,35 @@ export function createPlot(container) {
 
     // Map data space -> clip space [-1+MARGIN, 1-MARGIN].
     const span = 1 - MARGIN;
-    wglp.gScaleX = (2 * span) / (xmax - xmin);
-    wglp.gOffsetX = -span - wglp.gScaleX * xmin;
-    wglp.gScaleY = (2 * span) / (ymax - ymin);
-    wglp.gOffsetY = -span - wglp.gScaleY * ymin;
+    const scaleX = (2 * span) / (xmax - xmin);
+    const scaleY = (2 * span) / (ymax - ymin);
+    const scale = [scaleX, scaleY];
+    const offset = [-span - scaleX * xmin, -span - scaleY * ymin];
+    transform = [scale, offset];
+    lines.setGlobalTransform(scale, offset);
+    polys.setGlobalTransform(scale, offset);
 
     // Faint zero axes when 0 lies inside the visible range.
-    const axisColor = new ColorRGBA(0.35, 0.38, 0.44, 1);
+    const axisColor = [0.35, 0.38, 0.44, 1];
     if (ymin < 0 && ymax > 0) {
-      const ax = new WebglLine(axisColor, 2);
-      ax.setX(0, xmin); ax.setX(1, xmax); ax.setY(0, 0); ax.setY(1, 0);
-      wglp.addLine(ax);
+      lineConfigs.push({ points: new Float32Array([xmin, 0, xmax, 0]), color: axisColor });
     }
     if (xmin < 0 && xmax > 0) {
-      const ay = new WebglLine(axisColor, 2);
-      ay.setX(0, 0); ay.setX(1, 0); ay.setY(0, ymin); ay.setY(1, ymax);
-      wglp.addLine(ay);
+      lineConfigs.push({ points: new Float32Array([0, ymin, 0, ymax]), color: axisColor });
     }
 
+    const rect = (x0, y0, x1, y1, fillColor) => polyConfigs.push({
+      points: new Float32Array([x0, y0, x1, y0, x1, y1, x0, y1]),
+      fillColor,
+      strokeColor: fillColor,
+      strokeWeight: 0,
+      isFilled: true,
+      isStroked: false,
+    });
+
     // Pixel-square scatter markers: convert MARKER_PX to data units per axis.
-    const mhx = (MARKER_PX * (2 / w)) / wglp.gScaleX;
-    const mhy = (MARKER_PX * (2 / h)) / wglp.gScaleY;
+    const mhx = (MARKER_PX * (2 / w)) / scaleX;
+    const mhy = (MARKER_PX * (2 / h)) / scaleY;
 
     seriesList.forEach((s, i) => {
       const type = types[i];
@@ -191,28 +216,24 @@ export function createPlot(container) {
 
       if (type === 'scatter') {
         for (let k = 0; k < n; k += 1) {
-          const sq = new WebglSquare(color);
-          sq.setSquare(s.x[k] - mhx, s.y[k] - mhy, s.x[k] + mhx, s.y[k] + mhy);
-          wglp.addSurface(sq);
+          rect(s.x[k] - mhx, s.y[k] - mhy, s.x[k] + mhx, s.y[k] + mhy, color);
         }
       } else if (type === 'bar' || type === 'column') {
         const half = (minGap(s.x) * 0.4) / seriesList.length;
         const shift = (i - (seriesList.length - 1) / 2) * half * 2;
         for (let k = 0; k < n; k += 1) {
-          const sq = new WebglSquare(color);
           const cx = s.x[k] + shift;
-          sq.setSquare(cx - half, 0, cx + half, s.y[k]);
-          wglp.addSurface(sq);
+          rect(cx - half, 0, cx + half, s.y[k], color);
         }
       } else {
         // line (default): connect points in order.
-        const line = new WebglLine(color, n);
-        for (let k = 0; k < n; k += 1) { line.setX(k, s.x[k]); line.setY(k, s.y[k]); }
-        wglp.addLine(line);
+        const points = new Float32Array(2 * n);
+        for (let k = 0; k < n; k += 1) { points[2 * k] = s.x[k]; points[2 * k + 1] = s.y[k]; }
+        lineConfigs.push({ points, color });
       }
     });
 
-    wglp.update();
+    draw();
 
     // Overlay: title, axis labels, corner value markers.
     if (config.title) label('title', config.title);
@@ -242,7 +263,11 @@ export function createPlot(container) {
   }
 
   function clear() {
-    if (wglp) { wglp.clear(); wglp.removeAllLines(); }
+    if (wglp) {
+      lines.initLines([]);
+      polys.initPolygons([]);
+      wglp.clear();
+    }
     overlay.innerHTML = '';
     last = null;
   }
